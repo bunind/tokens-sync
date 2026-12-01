@@ -2,7 +2,7 @@
 
 Turn Figma variables into production-ready DTCG design tokens.
 
-Figma variables → [DTCG design tokens](https://design-tokens.github.io/community-group/format/) · headless · no build step · no API required.
+Figma variables → [DTCG design tokens](https://www.designtokens.org/tr/2025.10/format/) · headless · no build step · no API required.
 
 **Four pieces, one pipeline:**
 
@@ -16,6 +16,7 @@ Figma variables → [DTCG design tokens](https://design-tokens.github.io/communi
 Your Figma variables are already the design system. They just don't look like one when Figma exports them, and most plugins bury them under another layer of UI and config. `/tokens-sync` is different — one command, and your variables land in code as structured DTCG collections, with modes, aliases, and scope-aware naming semantics.
 
 - **Modes & aliases.** All modes survive the sync, configurable via the `$extensions` key.
+- **DTCG 2025.10 values.** Colors are written as `{ colorSpace, components, alpha, hex }`, dimensions as `{ value, unit }`, and modes sit under the vendor key `$extensions["com.buninux.mode"]` (was `default.modes`; set `themeExtension` to keep the old key). `tokens.css` still reads trees written by earlier versions.
   
 - **Token semantics & taxonomy.** When `color.button.bg` points at `color.brand.primary` in Figma, it does the same in your tokens. The semantic layer your team relies on is kept safe after the sync.
   
@@ -77,7 +78,7 @@ Create `tokens-sync.config.json` next to your tokens folder to lock in:
 ```json
 {
   "out": "./tokens",
-  "themeExtension": "default.modes",
+  "themeExtension": "com.buninux.mode",
   "preserve": ["manifest.json", "resolver/**"]
 }
 ```

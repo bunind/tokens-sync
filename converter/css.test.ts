@@ -279,3 +279,29 @@ describe("renderValue dimension strings", () => {
     assert.equal(renderValue("dimension", "32px", new Set()), "32px");
   });
 });
+
+describe("DTCG 2025.10 value shapes", () => {
+  it("renders { value, unit } and colour objects", () => {
+    const known = new Set<string>();
+    assert.equal(renderValue("dimension", { value: 16, unit: "px" }, known), "16px");
+    assert.equal(renderValue("dimension", { value: 1.5, unit: "rem" }, known), "1.5rem");
+    assert.equal(renderValue("duration", { value: 200, unit: "ms" }, known), "200ms");
+    assert.equal(renderValue("color", { colorSpace: "srgb", components: [1, 0, 0], hex: "#ff0000" }, known), "#ff0000");
+    assert.equal(renderValue("color", { colorSpace: "srgb", components: [0, 0, 0], alpha: 0.5, hex: "#000000" }, known), "#00000080");
+    assert.equal(renderValue("fontFamily", ["JetBrains Mono", "monospace"], known), '"JetBrains Mono", monospace');
+    assert.equal(renderValue("cubicBezier", [0.42, 0, 0.58, 1], known), "cubic-bezier(0.42, 0, 0.58, 1)");
+    const px = (value: number) => ({ value, unit: "px" });
+    assert.equal(
+      renderValue("shadow", { color: { colorSpace: "srgb", components: [0, 0, 0], alpha: 0.2, hex: "#000000" }, offsetX: px(0), offsetY: px(12), blur: px(24), spread: px(0) }, known),
+      "0px 12px 24px 0px #00000033",
+    );
+  });
+
+  it("still reads modes an older tree kept under default.modes", () => {
+    const nodes = flatten(
+      [{ path: "t.json", content: { theme: { a: { $type: "color", $value: "#fff", $extensions: { "default.modes": { light: "#fff", dark: "#000" } } } } } }],
+      "com.buninux.mode",
+    );
+    assert.deepEqual(nodes[0]!.modes, { light: "#fff", dark: "#000" });
+  });
+});

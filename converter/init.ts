@@ -6,7 +6,7 @@ import { CONFIG_FILENAME } from "./config.ts";
 const TEMPLATE = {
   out: "./tokens",
   preserve: ["manifest.json", "resolver/**"],
-  themeExtension: "default.modes",
+  themeExtension: "com.buninux.mode",
 };
 
 export type InitResult =

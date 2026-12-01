@@ -44,7 +44,7 @@ describe("mapToDtcg", () => {
     assert.equal(files[0]!.path, "global/global.tokens.json");
     const t = files[0]!.content as Record<string, Record<string, Record<string, { $type: string; $value: string }>>>;
     assert.equal(t.global!.color!.red!.$type, "color");
-    assert.equal(t.global!.color!.red!.$value, "#ff0000");
+    assert.deepEqual(t.global!.color!.red!.$value, { colorSpace: "srgb", components: [1, 0, 0], hex: "#ff0000" });
   });
 
   it("multi-mode collections use $extensions[themeExtension]", () => {
@@ -77,8 +77,8 @@ describe("mapToDtcg", () => {
     };
     const files = mapToDtcg(fixture, "default.modes");
     const leaf = (files[0]!.content as { theme: { bg: { $value: string; $extensions: Record<string, Record<string, string>> } } }).theme.bg;
-    assert.equal(leaf.$value, "#ffffff");
-    assert.deepEqual(leaf.$extensions["default.modes"], { light: "#ffffff", dark: "#000000" });
+    assert.deepEqual(leaf.$value, { colorSpace: "srgb", components: [1, 1, 1], hex: "#ffffff" });
+    assert.deepEqual(leaf.$extensions["default.modes"], { light: { colorSpace: "srgb", components: [1, 1, 1], hex: "#ffffff" }, dark: { colorSpace: "srgb", components: [0, 0, 0], hex: "#000000" } });
   });
 
   it("preserves aliases as {collection.path} strings across collections", () => {
@@ -132,7 +132,7 @@ describe("mapToDtcg", () => {
     };
     const files = mapToDtcg(fixture);
     const t = files[0]!.content as { color: { red: { "500": { $value: string } } } };
-    assert.equal(t.color.red["500"]!.$value, "#ff0000");
+    assert.deepEqual(t.color.red["500"]!.$value, { colorSpace: "srgb", components: [1, 0, 0], hex: "#ff0000" });
   });
 
   it("emits rgba hex when alpha < 1", () => {
@@ -154,7 +154,8 @@ describe("mapToDtcg", () => {
     };
     const files = mapToDtcg(fixture);
     const t = files[0]!.content as { color: { alpha: { "50": { $value: string } } } };
-    assert.equal(t.color.alpha["50"]!.$value, "#00000080");
+    // DTCG 2025.10: alpha is its own field, the hex fallback stays 6 digits
+    assert.deepEqual(t.color.alpha["50"]!.$value, { colorSpace: "srgb", components: [0, 0, 0], alpha: 0.5, hex: "#000000" });
   });
 
   it("infers $type from scope (FONT_FAMILY → fontFamily, FONT_WEIGHT → fontWeight)", () => {
@@ -236,5 +237,22 @@ describe("mapToDtcg", () => {
     const t = files[0]!.content as { badge: Record<string, unknown> };
     assert.equal(t.badge.item, undefined);
     assert.ok(t.badge["stroke-style"]);
+  });
+});
+
+describe("mapToDtcg DTCG 2025.10 shapes", () => {
+  it("writes a FLOAT as { value, unit: px } and modes under com.buninux.mode", () => {
+    const files = mapToDtcg({
+      fileKey: "ABC",
+      collections: [{ id: "c1", name: "Component", defaultModeId: "m1", modes: [{ id: "m1", name: "Medium" }, { id: "m2", name: "Small" }] }],
+      variables: [{
+        id: "v1", name: "button/size", collectionId: "c1", type: "FLOAT", scopes: ["WIDTH_HEIGHT"],
+        valuesByMode: { m1: { kind: "literal", value: 23.299999237060547 }, m2: { kind: "literal", value: 16 } },
+      }],
+    });
+    const leaf = (files[0]!.content as any).component.button.size;
+    assert.equal(leaf.$type, "dimension");
+    assert.deepEqual(leaf.$value, { value: 23.3, unit: "px" });
+    assert.deepEqual(leaf.$extensions["com.buninux.mode"], { medium: { value: 23.3, unit: "px" }, small: { value: 16, unit: "px" } });
   });
 });

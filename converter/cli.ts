@@ -29,7 +29,7 @@ Options:
   --config <path>            Explicit config file. Skips upward discovery.
   --out <path>               Output folder. Overrides config and input dir.
   --theme-extension <key>    $extensions key for multi-mode values.
-                             Defaults to "default.modes".
+                             Defaults to "com.buninux.mode".
   --dry-run                  Plan writes without touching the filesystem.
   --init                     Scaffold tokens-sync.config.json in cwd.
   -h, --help                 Show this message.
