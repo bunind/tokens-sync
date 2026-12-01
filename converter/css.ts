@@ -6,7 +6,9 @@ import type {
   CssEmitOptions,
 } from "./types.ts";
 
-export const DEFAULT_THEME_EXTENSION = "default.modes";
+export const DEFAULT_THEME_EXTENSION = "com.buninux.mode";
+// keys earlier versions wrote: still read, so an older tree keeps its modes
+const LEGACY_MODE_KEYS = ["default.modes", "mode"];
 
 // Mode-name vocabularies that drive convention-based selector classification.
 // These are the *mode* names a collection carries, never the collection slug.
@@ -76,7 +78,7 @@ export function emitCss(files: DtcgFile[], opts: CssEmitOptions = {}): string {
           continue;
         }
         const modeValue = node.modes[mode];
-        if (modeValue === node.value) continue; // identical to :root → inherit
+        if (JSON.stringify(modeValue) === JSON.stringify(node.value)) continue; // identical to :root → inherit
         const name = slug === "component" ? slugOf(node.path.split(".")[1] ?? slug) : slug;
         const selector = selectorFor(cls, name, mode);
         const block = blocks.get(selector) ?? {
@@ -134,7 +136,7 @@ function walk(
       value: obj.$value,
     };
     const ext = obj.$extensions as Record<string, unknown> | undefined;
-    const modes = ext?.[themeExtension];
+    const modes = ext?.[themeExtension] ?? LEGACY_MODE_KEYS.map((k) => ext?.[k]).find(Boolean);
     if (modes && typeof modes === "object" && !Array.isArray(modes)) {
       node.modes = modes as Record<string, unknown>;
     }
@@ -245,6 +247,36 @@ export function renderValue(
   }
   if (typeof value === "number") return renderNumber($type, value);
   if (typeof value === "boolean") return String(value);
+  if (typeof value === "object") {
+    const v = value as Record<string, unknown>;
+    // DTCG 2025.10 dimension / duration: { value, unit }
+    if (typeof v.value === "number" && typeof v.unit === "string") return `${fmtNumber(v.value)}${v.unit}`;
+    // DTCG 2025.10 colour: srgb components, else the hex fallback
+    if (Array.isArray(v.components)) {
+      const a = typeof v.alpha === "number" ? v.alpha : 1;
+      const to2 = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, "0");
+      const alpha = a < 1 ? to2(a) : "";
+      if (v.colorSpace === "srgb" && v.components.every((c) => typeof c === "number")) {
+        return "#" + (v.components as number[]).map(to2).join("") + alpha;
+      }
+      if (typeof v.hex === "string") return v.hex + alpha;
+    }
+    const sub = (t: string, x: unknown) => renderValue(t, x, knownVars, warn, ctx);
+    if ($type === "cubicBezier" && Array.isArray(value)) return `cubic-bezier(${value.join(", ")})`;
+    if ($type === "shadow") {
+      const layers = (Array.isArray(value) ? value : [value]) as Record<string, unknown>[];
+      return layers
+        .map((s) => [
+          ...(s.inset ? ["inset"] : []),
+          ...["offsetX", "offsetY", "blur", "spread"].map((k) => sub("dimension", s[k] ?? 0)),
+          sub("color", s.color ?? "transparent"),
+        ].join(" "))
+        .join(", ");
+    }
+    if (Array.isArray(value)) return value.map((x) => renderString($type, String(x))).join(", "); // fontFamily list
+    warn(`no CSS form for ${$type} value at ${ctx}`);
+    return JSON.stringify(value);
+  }
   return String(value);
 }
 

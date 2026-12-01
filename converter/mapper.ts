@@ -13,7 +13,8 @@ interface MapperContext {
   themeExtension: string;
 }
 
-export const DEFAULT_THEME_EXTENSION = "default.modes";
+// DTCG asks for a vendor-specific $extensions key; the GTC tools read this one.
+export const DEFAULT_THEME_EXTENSION = "com.buninux.mode";
 
 export function mapToDtcg(
   figmaExport: FigmaVarsExport,
@@ -68,7 +69,7 @@ function buildLeaf(
   ctx: MapperContext,
 ): Record<string, unknown> {
   const $type = inferDtcgType(variable, ctx);
-  const defaultValue = encodeValue(variable.valuesByMode[collection.defaultModeId], ctx);
+  const defaultValue = encodeValue(variable.valuesByMode[collection.defaultModeId], ctx, $type);
 
   const leaf: Record<string, unknown> = { $type, $value: defaultValue };
 
@@ -81,7 +82,7 @@ function buildLeaf(
     for (const mode of collection.modes) {
       const v = variable.valuesByMode[mode.id];
       if (v === undefined) continue;
-      modesObj[normalizeModeName(mode.name)] = encodeValue(v, ctx);
+      modesObj[normalizeModeName(mode.name)] = encodeValue(v, ctx, $type);
     }
     leaf.$extensions = { [ctx.themeExtension]: modesObj };
   }
@@ -102,7 +103,8 @@ function isVariantSwitcher(v: FigmaVariable, allModeNames: Set<string>): boolean
   );
 }
 
-function encodeValue(value: FigmaModeValue | undefined, ctx: MapperContext): unknown {
+// Literals are written in DTCG 2025.10 shapes: a colour object, { value, unit } for a dimension.
+function encodeValue(value: FigmaModeValue | undefined, ctx: MapperContext, $type: string): unknown {
   if (value === undefined) return null;
   if (value.kind === "alias") {
     const target = ctx.variablesById.get(value.variableId);
@@ -111,8 +113,9 @@ function encodeValue(value: FigmaModeValue | undefined, ctx: MapperContext): unk
   }
   const raw = value.value;
   if (typeof raw === "object" && raw !== null && "r" in raw) {
-    return rgbaToHex(raw);
+    return rgbaToColor(raw);
   }
+  if ($type === "dimension" && typeof raw === "number") return { value: Number(raw.toFixed(4)), unit: "px" };
   return raw;
 }
 
@@ -179,13 +182,16 @@ function hasScope(scopes: FigmaScope[] | undefined, target: FigmaScope): boolean
   return scopes.includes(target);
 }
 
-function rgbaToHex(c: { r: number; g: number; b: number; a: number }): string {
-  const to2 = (n: number) =>
-    Math.round(Math.max(0, Math.min(1, n)) * 255)
-      .toString(16)
-      .padStart(2, "0");
-  const hex = `#${to2(c.r)}${to2(c.g)}${to2(c.b)}`;
-  return c.a < 1 ? `${hex}${to2(c.a)}` : hex;
+function rgbaToColor(c: { r: number; g: number; b: number; a: number }): Record<string, unknown> {
+  const clamp = (n: number) => Math.max(0, Math.min(1, n));
+  const to2 = (n: number) => Math.round(clamp(n) * 255).toString(16).padStart(2, "0");
+  const r4 = (n: number) => Number(clamp(n).toFixed(4)); // strips Figma float noise
+  return {
+    colorSpace: "srgb",
+    components: [r4(c.r), r4(c.g), r4(c.b)],
+    ...(c.a < 1 ? { alpha: r4(c.a) } : {}),
+    hex: `#${to2(c.r)}${to2(c.g)}${to2(c.b)}`, // 6 digits: DTCG keeps alpha out of the fallback
+  };
 }
 
 function setAt(tree: Record<string, unknown>, path: string[], leaf: Record<string, unknown>) {
